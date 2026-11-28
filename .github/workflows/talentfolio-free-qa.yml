@@ -88,6 +88,8 @@ jobs:
           psql_local < "$PWD/tests/phase4-local-db.sql"
           psql_local < "$PWD/tests/phase6-institution.sql"
           psql_local < "$PWD/tests/phase6-invitations.sql"
+      - name: Concurrent invitation redemption with independent PostgreSQL sessions
+        run: python3 tests/phase6-concurrency.py
       - name: Drop disposable database
         if: always()
         run: sudo -u postgres dropdb --if-exists talentfolio_ci
