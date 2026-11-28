@@ -22,6 +22,43 @@ CREATE INDEX institution_invites_pending_idx ON tf_institution_private.invitatio
 ALTER TABLE tf_institution_private.invitations ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON tf_institution_private.invitations FROM PUBLIC,anon,authenticated;
 
+-- Session verification uses trusted JWT claims from PostgREST, never user metadata.
+CREATE FUNCTION tf_institution_private.session_valid()
+RETURNS boolean LANGUAGE sql STABLE SET search_path=pg_catalog AS $session$
+ SELECT EXISTS(SELECT 1 FROM auth.sessions s WHERE s.user_id=auth.uid()
+ AND s.id::text=auth.jwt()->>'session_id'
+ AND (s.not_after IS NULL OR s.not_after>statement_timestamp()));
+$session$;
+REVOKE ALL ON FUNCTION tf_institution_private.session_valid() FROM PUBLIC,anon,authenticated;
+
+-- Minimal audit events survive source-row cascades; no user IDs, email or token.
+CREATE TABLE tf_institution_private.invitation_audit (
+ event_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ invitation_id uuid NOT NULL,
+ event_type text NOT NULL CHECK(event_type IN ('issued','accepted','revoked','removed')),
+ occurred_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+ALTER TABLE tf_institution_private.invitation_audit ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON tf_institution_private.invitation_audit FROM PUBLIC,anon,authenticated;
+CREATE FUNCTION tf_institution_private.record_invitation_event()
+RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $audit$
+BEGIN
+ IF TG_OP='DELETE' THEN
+  INSERT INTO tf_institution_private.invitation_audit(invitation_id,event_type) VALUES(OLD.id,'removed');
+  RETURN OLD;
+ ELSIF TG_OP='INSERT' THEN
+  INSERT INTO tf_institution_private.invitation_audit(invitation_id,event_type) VALUES(NEW.id,'issued');
+ ELSIF OLD.accepted_at IS NULL AND NEW.accepted_at IS NOT NULL THEN
+  INSERT INTO tf_institution_private.invitation_audit(invitation_id,event_type) VALUES(NEW.id,'accepted');
+ ELSIF OLD.revoked_at IS NULL AND NEW.revoked_at IS NOT NULL THEN
+  INSERT INTO tf_institution_private.invitation_audit(invitation_id,event_type) VALUES(NEW.id,'revoked');
+ END IF;
+ RETURN NEW;
+END $audit$;
+REVOKE ALL ON FUNCTION tf_institution_private.record_invitation_event() FROM PUBLIC,anon,authenticated;
+CREATE TRIGGER invitation_audit_events AFTER INSERT OR UPDATE OR DELETE ON tf_institution_private.invitations
+FOR EACH ROW EXECUTE FUNCTION tf_institution_private.record_invitation_event();
+
 -- Intentional, narrow RPC boundary. Fixed search_path, fully qualified tables,
 -- server-derived user identity, active tenant and role, no arbitrary SQL.
 CREATE FUNCTION public.tf_issue_institution_invite(p_institution uuid,p_email text,p_role text)
@@ -29,7 +66,7 @@ RETURNS TABLE(invite_id uuid, invite_token text, valid_until timestamptz)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $invite$
 DECLARE caller uuid:=auth.uid(); normalized_email text; raw_token text; new_id uuid; deadline timestamptz; issued_at timestamptz;
 BEGIN
- IF caller IS NULL OR NOT EXISTS (SELECT 1 FROM auth.users u WHERE u.id=caller AND u.email_confirmed_at IS NOT NULL) THEN
+ IF NOT tf_institution_private.session_valid() OR caller IS NULL OR NOT EXISTS (SELECT 1 FROM auth.users u WHERE u.id=caller AND u.email_confirmed_at IS NOT NULL) THEN
   RAISE EXCEPTION 'Verified session required' USING ERRCODE='42501';
  END IF;
  normalized_email:=lower(btrim(p_email));
@@ -59,7 +96,7 @@ CREATE FUNCTION public.tf_accept_institution_invite(p_token text)
 RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $invite$
 DECLARE caller uuid:=auth.uid(); caller_email text; digest_value bytea; record_invite tf_institution_private.invitations%ROWTYPE;
 BEGIN
- IF caller IS NULL THEN RAISE EXCEPTION 'Verified session required' USING ERRCODE='42501'; END IF;
+ IF NOT tf_institution_private.session_valid() OR caller IS NULL THEN RAISE EXCEPTION 'Verified session required' USING ERRCODE='42501'; END IF;
  SELECT lower(btrim(u.email)) INTO caller_email FROM auth.users u WHERE u.id=caller AND u.email_confirmed_at IS NOT NULL FOR SHARE;
  IF caller_email IS NULL OR p_token IS NULL OR p_token !~ '^[a-f0-9]{64}$' THEN
   RAISE EXCEPTION 'Invitation unavailable' USING ERRCODE='42501';
@@ -88,7 +125,7 @@ CREATE FUNCTION public.tf_revoke_institution_invite(p_institution uuid,p_invite 
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $invite$
 DECLARE caller uuid:=auth.uid();
 BEGIN
- IF caller IS NULL OR NOT EXISTS(SELECT 1 FROM auth.users u WHERE u.id=caller AND u.email_confirmed_at IS NOT NULL) THEN
+ IF NOT tf_institution_private.session_valid() OR caller IS NULL OR NOT EXISTS(SELECT 1 FROM auth.users u WHERE u.id=caller AND u.email_confirmed_at IS NOT NULL) THEN
   RAISE EXCEPTION 'Verified session required' USING ERRCODE='42501';
  END IF;
  PERFORM 1 FROM public.institutions i WHERE i.id=p_institution AND i.status='active' FOR SHARE;
@@ -112,7 +149,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $invite$
  JOIN public.institutions i ON i.id=v.institution_id AND i.status='active'
  JOIN public.institution_memberships m ON m.institution_id=i.id AND m.user_id=v.issued_by AND m.status='active' AND m.role='institution_admin'
  JOIN auth.users u ON u.id=auth.uid() AND u.email_confirmed_at IS NOT NULL AND lower(btrim(u.email))=v.recipient_email
- WHERE p_token ~ '^[a-f0-9]{64}$' AND v.token_digest=sha256(convert_to(p_token,'UTF8'))
+ WHERE tf_institution_private.session_valid() AND p_token ~ '^[a-f0-9]{64}$' AND v.token_digest=sha256(convert_to(p_token,'UTF8'))
  AND v.expires_at>now() AND v.revoked_at IS NULL AND v.accepted_at IS NULL
  AND NOT EXISTS(SELECT 1 FROM public.institution_memberships own WHERE own.institution_id=i.id AND own.user_id=u.id);
 $invite$;
@@ -123,7 +160,7 @@ RETURNS TABLE(invite_id uuid,recipient_email text,invite_role text,valid_until t
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $invite$
 DECLARE caller uuid:=auth.uid();
 BEGIN
- IF caller IS NULL OR NOT EXISTS(SELECT 1 FROM auth.users u WHERE u.id=caller AND u.email_confirmed_at IS NOT NULL)
+ IF NOT tf_institution_private.session_valid() OR caller IS NULL OR NOT EXISTS(SELECT 1 FROM auth.users u WHERE u.id=caller AND u.email_confirmed_at IS NOT NULL)
  OR NOT EXISTS(SELECT 1 FROM public.institutions i JOIN public.institution_memberships m ON m.institution_id=i.id
  WHERE i.id=p_institution AND i.status='active' AND m.user_id=caller AND m.status='active' AND m.role='institution_admin') THEN
   RAISE EXCEPTION 'Invitation unavailable' USING ERRCODE='42501';
