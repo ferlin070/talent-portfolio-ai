@@ -27,7 +27,7 @@ REVOKE ALL ON tf_institution_private.invitations FROM PUBLIC,anon,authenticated;
 CREATE FUNCTION public.tf_issue_institution_invite(p_institution uuid,p_email text,p_role text)
 RETURNS TABLE(invite_id uuid, invite_token text, valid_until timestamptz)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $invite$
-DECLARE caller uuid:=auth.uid(); normalized_email text; raw_token text; new_id uuid; deadline timestamptz;
+DECLARE caller uuid:=auth.uid(); normalized_email text; raw_token text; new_id uuid; deadline timestamptz; issued_at timestamptz;
 BEGIN
  IF caller IS NULL OR NOT EXISTS (SELECT 1 FROM auth.users u WHERE u.id=caller AND u.email_confirmed_at IS NOT NULL) THEN
   RAISE EXCEPTION 'Verified session required' USING ERRCODE='42501';
@@ -42,14 +42,15 @@ BEGIN
  IF NOT FOUND THEN RAISE EXCEPTION 'Invitation unavailable' USING ERRCODE='42501'; END IF;
  PERFORM 1 FROM public.institution_memberships m WHERE m.institution_id=p_institution AND m.user_id=caller AND m.role='institution_admin' AND m.status='active' FOR SHARE;
  IF NOT FOUND THEN RAISE EXCEPTION 'Invitation unavailable' USING ERRCODE='42501'; END IF;
- IF (SELECT count(*) FROM tf_institution_private.invitations i WHERE i.institution_id=p_institution AND i.created_at>now()-interval '1 hour')>=30
- OR (SELECT count(*) FROM tf_institution_private.invitations i WHERE i.institution_id=p_institution AND i.expires_at>now() AND i.accepted_at IS NULL AND i.revoked_at IS NULL)>=100 THEN
+ issued_at:=clock_timestamp();
+ IF (SELECT count(*) FROM tf_institution_private.invitations i WHERE i.institution_id=p_institution AND i.created_at>issued_at-interval '1 hour')>=30
+ OR (SELECT count(*) FROM tf_institution_private.invitations i WHERE i.institution_id=p_institution AND i.expires_at>issued_at AND i.accepted_at IS NULL AND i.revoked_at IS NULL)>=100 THEN
   RAISE EXCEPTION 'Invitation limit reached' USING ERRCODE='22023';
  END IF;
  raw_token:=replace(gen_random_uuid()::text||gen_random_uuid()::text,'-','');
- deadline:=now()+interval '7 days';
- INSERT INTO tf_institution_private.invitations(institution_id,issued_by,recipient_email,role,token_digest,expires_at)
- VALUES(p_institution,caller,normalized_email,p_role,sha256(convert_to(raw_token,'UTF8')),deadline)
+ deadline:=issued_at+interval '7 days';
+ INSERT INTO tf_institution_private.invitations(institution_id,issued_by,recipient_email,role,token_digest,created_at,expires_at)
+ VALUES(p_institution,caller,normalized_email,p_role,sha256(convert_to(raw_token,'UTF8')),issued_at,deadline)
  RETURNING id INTO new_id;
  RETURN QUERY SELECT new_id,raw_token,deadline;
 END $invite$;
