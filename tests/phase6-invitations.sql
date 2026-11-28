@@ -12,7 +12,7 @@ INSERT INTO public.institution_memberships(institution_id,user_id,role) VALUES
  ('66000000-0000-4000-8000-000000000001','65000000-0000-4000-8000-000000000001','institution_admin');
 DO $inviteqa$
 BEGIN
- IF has_schema_privilege('authenticated','tf_institution_private','USAGE') OR has_table_privilege('authenticated','tf_institution_private.invitations','SELECT')
+ IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid='tf_institution_private.invitations'::regclass) OR has_schema_privilege('anon','tf_institution_private','USAGE') OR has_table_privilege('anon','tf_institution_private.invitations','SELECT') OR has_table_privilege('authenticated','tf_institution_private.invitations','INSERT,UPDATE,DELETE') OR has_schema_privilege('authenticated','tf_institution_private','USAGE') OR has_table_privilege('authenticated','tf_institution_private.invitations','SELECT')
  OR has_function_privilege('anon','public.tf_issue_institution_invite(uuid,text,text)','EXECUTE')
  OR has_function_privilege('anon','public.tf_accept_institution_invite(text)','EXECUTE')
  OR has_function_privilege('anon','public.tf_revoke_institution_invite(uuid,uuid)','EXECUTE')
@@ -156,6 +156,22 @@ BEGIN
   END;
  END LOOP;
  IF NOT limited OR successes<>25 THEN RAISE EXCEPTION 'Unexpected hourly invitation quota: %',successes; END IF;
+END $inviteqa$;
+RESET ROLE;
+-- Independently exercise the pending cap without the hourly cap masking it.
+INSERT INTO tf_institution_private.invitations(institution_id,issued_by,recipient_email,role,token_digest,created_at,expires_at)
+SELECT '66000000-0000-4000-8000-000000000001','65000000-0000-4000-8000-000000000001','pending-'||n||'@example.invalid','student',sha256(convert_to('pending-cap-'||n,'UTF8')),now()-interval '2 hours',now()+interval '1 day'
+FROM generate_series(1,100) n;
+UPDATE tf_institution_private.invitations SET created_at=created_at-interval '2 hours',expires_at=expires_at-interval '2 hours' WHERE created_at>now()-interval '1 hour';
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','65000000-0000-4000-8000-000000000001',true);
+DO $inviteqa$
+BEGIN
+ BEGIN
+  PERFORM public.tf_issue_institution_invite('66000000-0000-4000-8000-000000000001','pending-overflow@example.invalid','student');
+  RAISE EXCEPTION 'Pending invitation quota bypassed';
+ EXCEPTION WHEN invalid_parameter_value THEN NULL;
+ END;
 END $inviteqa$;
 RESET ROLE;
 ROLLBACK;
