@@ -116,7 +116,7 @@ jobs:
           # Confirm the pinned CLI supports exclusion; email capture is not needed
           # for these admin-confirmed synthetic users.
           npx --yes supabase@2.79.0 start --help
-          npx --yes supabase@2.79.0 start -x mailpit
+          npx --yes supabase@2.79.0 start -x mailpit,studio,imgproxy,logflare,vector,realtime,edge-runtime,postgres-meta
           npx --yes supabase@2.79.0 db reset --local --no-seed
       - name: Test migration and RLS on localhost only
         run: |
