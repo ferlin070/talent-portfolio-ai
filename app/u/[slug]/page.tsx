@@ -118,7 +118,7 @@ export default async function PublicPortfolio({params}:{params:Promise<{slug:str
     skills={skills.map(x=>({name:x.name}))} openToOpportunities={s.open_to_opportunities===true}
     projects={safeProjects.map(p=>({title:p.title,description:p.description,url:p.url,images:p.images}))}
     education={educations.map(x=>({institution:x.institution,qualification:x.qualification,field:x.field,start:x.start,end:x.end,description:x.description}))}
-    experience={experiences.map(x=>({company:x.company,role:x.role,start:x.start,end:x.end,description:x.description}))}/>;
+    experience={experiences.map(x=>({company:x.company,role:x.role,start:x.start,end:x.end,description:x.description}))}/>{professionalLink}</>;
  }
  return <><PublicPortfolioClassic
   template={portfolio.template}
