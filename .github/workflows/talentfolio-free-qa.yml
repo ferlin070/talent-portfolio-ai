@@ -95,7 +95,7 @@ jobs:
         run: sudo -u postgres dropdb --if-exists talentfolio_ci
   full-supabase-qa:
     # Opt in to the heavier free integration run after the registry limit clears.
-    if: github.repository == 'ferlin070/talent-portfolio-ai' && github.event.repository.private == false && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.ref == 'feature/phase6-invitations' || contains(github.event.pull_request.labels.*.name, 'full-supabase-qa'))
+    if: github.repository == 'ferlin070/talent-portfolio-ai' && github.event.repository.private == false && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.ref == 'feature/phase6-invitations' || github.event.pull_request.head.ref == 'feature/phase6a4-professional-profile' || contains(github.event.pull_request.labels.*.name, 'full-supabase-qa'))
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -116,7 +116,7 @@ jobs:
           # Confirm the pinned CLI supports exclusion; email capture is not needed
           # for these admin-confirmed synthetic users.
           npx --yes supabase@2.79.0 start --help
-          npx --yes supabase@2.79.0 start -x mailpit
+          npx --yes supabase@2.79.0 start -x mailpit,studio,imgproxy,logflare,vector,realtime,edge-runtime,postgres-meta
           npx --yes supabase@2.79.0 db reset --local --no-seed
       - name: Test migration and RLS on localhost only
         run: |
