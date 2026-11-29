@@ -54,6 +54,21 @@ test("real local Auth, owner isolation, nine published templates and unpublish",
    expect(result?.status()).toBe(200);
    await expect(page).toHaveURL(origin+route);
   }
+  await page.goto(origin+"/profile");
+  const social=page.locator("form").filter({has:page.getByRole("heading",{name:"Social Media Manager",exact:true})});
+  await expect(social.getByLabel("LinkedIn",{exact:true})).toBeEnabled({timeout:30000});
+  await social.getByLabel("LinkedIn",{exact:true}).fill("https://linkedin.com.evil.example/private");
+  await social.getByRole("button",{name:"Simpan pautan peribadi",exact:true}).click();
+  await expect(social.getByRole("status")).toContainText("Pautan LinkedIn tidak sah");
+  await social.getByLabel("LinkedIn",{exact:true}).fill("https://www.linkedin.com/in/tf-private-"+suffix);
+  await social.getByLabel("GitHub",{exact:true}).fill("https://github.com/tf-private-"+suffix);
+  await social.getByRole("button",{name:"Simpan pautan peribadi",exact:true}).click();
+  await expect(social.getByRole("status")).toHaveText("Pautan peribadi disimpan.");
+  await page.reload();
+  await expect(social.getByLabel("GitHub",{exact:true})).toHaveValue("https://github.com/tf-private-"+suffix);
+  const metadata=checked(await owner.auth.getUser(),"owner social metadata").user.user_metadata;
+  expect(metadata.tf_social_links.GitHub).toBe("https://github.com/tf-private-"+suffix);
+  expect(checked(await other.auth.getUser(),"other metadata").user.user_metadata.tf_social_links).toBeUndefined();
   await page.goto(origin+"/skills");
   const studio=page.getByRole("region",{name:"Career Studio",exact:true});
   await expect(studio).toBeVisible({timeout:30000});
@@ -207,29 +222,13 @@ test("real local Auth, owner isolation, nine published templates and unpublish",
   expect((await other.from("institution_programmes").insert({institution_id:tenantA,name:"Forbidden",code:"NO"})).error).toBeTruthy();
   await adminPage.setViewportSize({width:390,height:844});
   expect(await adminDirectory.evaluate(el=>el.scrollWidth<=el.clientWidth+2),"Admin workspace mobile overflow").toBe(true);
-  const inviteAdmin=adminPage.getByRole("region",{name:"Jemput ahli institusi",exact:true});
-  const recipient=page.getByRole("region",{name:"Sertai institusi",exact:true});
-  await expect(inviteAdmin).toBeVisible();
-  await expect(page.getByRole("region",{name:"Jemput ahli institusi",exact:true})).toHaveCount(0);
-  await inviteAdmin.getByLabel("E-mel penerima").fill(emails[0]);
-  await inviteAdmin.getByLabel("Peranan jemputan").selectOption("student");
-  await inviteAdmin.getByRole("button",{name:"Cipta jemputan",exact:true}).click();
-  const tokenField=inviteAdmin.getByLabel("Token jemputan baharu");
-  await expect(tokenField).toBeVisible();
-  const invitationToken=await tokenField.inputValue();
-  expect(/^[a-f0-9]{64}$/.test(invitationToken)).toBe(true);
-  await inviteAdmin.getByRole("button",{name:"Tutup token",exact:true}).click();
-  await expect(tokenField).toHaveCount(0);
-  await expect(recipient.getByRole("button",{name:"Terima jemputan",exact:true})).toHaveCount(0);
-  await recipient.getByLabel("Token jemputan diterima").fill(invitationToken);
-  await recipient.getByRole("button",{name:"Semak jemputan",exact:true}).click();
-  await expect(recipient.getByText("Synthetic TVET B",{exact:true})).toBeVisible();
-  await recipient.getByRole("button",{name:"Terima jemputan",exact:true}).click();
-  await expect(recipient.getByText("Keahlian institusi berjaya diaktifkan.",{exact:true})).toBeVisible();
+  // Invitation UI intentionally disabled until production migration is approved.
+  await expect(adminPage.getByRole("region",{name:"Jemput ahli institusi",exact:true})).toHaveCount(0);
+  await expect(page.getByRole("region",{name:"Sertai institusi",exact:true})).toHaveCount(0);
+  const invitation=checked(await other.rpc("tf_issue_institution_invite",{p_institution:tenantB,p_email:emails[0],p_role:"student"}),"local invitation")[0];
+  checked(await owner.rpc("tf_accept_institution_invite",{p_token:invitation.invite_token}),"local acceptance");
   expect(checked(await owner.from("institution_memberships").select("role").eq("institution_id",tenantB).single(),"invited membership").role).toBe("student");
-  expect((await owner.rpc("tf_accept_institution_invite",{p_token:invitationToken})).error).toBeTruthy();
-  await inviteAdmin.getByRole("button",{name:"Muat semula jemputan"}).click();
-  await expect(inviteAdmin.getByText(/Diterima ·/)).toBeVisible();
+  expect((await owner.rpc("tf_accept_institution_invite",{p_token:invitation.invite_token})).error).toBeTruthy();
   // A second fixture tenant allows two independent simultaneous HTTP requests.
   const tenantC=randomUUID();tenantIds.push(tenantC);
   checked(await admin.from("institutions").insert({id:tenantC,name:"Synthetic Race Institution",slug:"tf6-"+suffix+"-c"}),"race tenant fixture");
@@ -265,6 +264,7 @@ test("real local Auth, owner isolation, nine published templates and unpublish",
    expect(record[0].snapshot.open_to_opportunities).toBe(false);
    expect(JSON.stringify(record)).not.toContain("TALENTFOLIOQA-PRIVATE");
    expect(JSON.stringify(record)).not.toContain("Synthetic private mentor note");
+   expect(JSON.stringify(record)).not.toContain("tf-private-"+suffix);
    if(previous)expect(checked(await anon.rpc("get_published_portfolio_seo",{p_slug:previous}),"previous slug lookup")).toEqual([]);
    await publicPage.setViewportSize({width:1440,height:900});
    const res=await publicPage.goto(origin+"/u/"+slug);
