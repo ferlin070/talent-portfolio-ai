@@ -95,7 +95,7 @@ jobs:
         run: sudo -u postgres dropdb --if-exists talentfolio_ci
   full-supabase-qa:
     # Opt in to the heavier free integration run after the registry limit clears.
-    if: github.repository == 'ferlin070/talent-portfolio-ai' && github.event.repository.private == false && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.ref == 'feature/phase6-invitations' || github.event.pull_request.head.ref == 'feature/phase6a4-professional-profile' || contains(github.event.pull_request.labels.*.name, 'full-supabase-qa'))
+    if: github.repository == 'ferlin070/talent-portfolio-ai' && github.event.repository.private == false && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.ref == 'feature/phase6-invitations' || github.event.pull_request.head.ref == 'feature/phase6a4-professional-profile' || github.event.pull_request.head.ref == 'feature/smart-links' || contains(github.event.pull_request.labels.*.name, 'full-supabase-qa'))
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
