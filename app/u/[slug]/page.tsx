@@ -102,16 +102,17 @@ export default async function PublicPortfolio({params}:{params:Promise<{slug:str
    })
    .slice(0,12)
  }));
+ const professionalLink=website? <aside aria-label="Pautan profesional" style={{maxWidth:960,margin:"24px auto",padding:"20px",border:"1px solid #cbd5e1",borderRadius:16,background:"#f8fafc",color:"#10243d",overflowWrap:"anywhere"}}><strong>Connect professionally</strong><p>Terokai profil atau laman profesional yang dipilih oleh pemilik portfolio.</p><a href={website} target="_blank" rel="noopener noreferrer nofollow" style={{color:"#0f766e",textDecoration:"underline"}}>{new URL(website).hostname} ↗</a></aside>:null;
  if(["sunny","student3d","noirluxe"].includes(portfolio.template)){
-  return <ExpansionThemes theme={portfolio.template as ExpansionTheme} name={name} headline={s.headline||""}
+  return <><ExpansionThemes theme={portfolio.template as ExpansionTheme} name={name} headline={s.headline||""}
    bio={s.bio||""} location={s.location||""} avatar={avatar||""} website={website||""}
    skills={skills.map(x=>({name:x.name}))} openToOpportunities={s.open_to_opportunities===true}
    projects={safeProjects.map(x=>({title:x.title,description:x.description,url:x.url,images:x.images}))}
    education={educations.map(x=>({institution:x.institution,qualification:x.qualification,field:x.field,start:x.start,end:x.end,description:x.description}))}
-   experience={experiences.map(x=>({company:x.company,role:x.role,start:x.start,end:x.end,description:x.description}))}/>;
+   experience={experiences.map(x=>({company:x.company,role:x.role,start:x.start,end:x.end,description:x.description}))}/>{professionalLink}</>;
  }
  if(["amber","neon","crimson"].includes(portfolio.template)){
-   return <PortfolioThemes theme={portfolio.template as NewTheme}
+   return <><PortfolioThemes theme={portfolio.template as NewTheme}
     name={name} headline={s.headline||""} bio={s.bio||""} location={s.location||""}
     avatar={avatar||""} website={website||""}
     skills={skills.map(x=>({name:x.name}))} openToOpportunities={s.open_to_opportunities===true}
@@ -119,11 +120,11 @@ export default async function PublicPortfolio({params}:{params:Promise<{slug:str
     education={educations.map(x=>({institution:x.institution,qualification:x.qualification,field:x.field,start:x.start,end:x.end,description:x.description}))}
     experience={experiences.map(x=>({company:x.company,role:x.role,start:x.start,end:x.end,description:x.description}))}/>;
  }
- return <PublicPortfolioClassic
+ return <><PublicPortfolioClassic
   template={portfolio.template}
   s={s}
   avatar={avatar||""}
   website={website||""}
   safeProjects={safeProjects}
- />;
+ />{professionalLink}</>;
 }
