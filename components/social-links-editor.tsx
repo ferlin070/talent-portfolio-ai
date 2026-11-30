@@ -5,7 +5,7 @@ import {getSupabaseClient} from "@/lib/supabase";
 import {platforms,customIds,smartUrl,readSmartLinks,legacySmartLinks,type SmartLink} from "@/lib/social-links";
 const linkIcons={LinkedIn:Linkedin,GitHub:Github,Facebook,Instagram,TikTok:Music2,YouTube:Youtube,X,Website:Globe,WhatsApp:MessageCircle,Telegram:Send,Custom:Link2};
 const linkColors:Record<SmartLink["platform"],string>={LinkedIn:"#0a66c2",GitHub:"#334155",Facebook:"#1877f2",Instagram:"#c02673",TikTok:"#334155",YouTube:"#dc2626",X:"#475569",Website:"#0f766e",WhatsApp:"#16803c",Telegram:"#0284c7",Custom:"#7c3aed"};
-export default function SocialLinksEditor({userId,onPrimary}:{userId:string;onPrimary:(url:string)=>void}){
+export default function SocialLinksEditor({userId,onPrimary,onSaved}:{userId:string;onPrimary:(url:string)=>void;onSaved?:(links:SmartLink[])=>void}){
  const [links,setLinks]=useState<SmartLink[]>([]);
  const [ready,setReady]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
  const [saved,setSaved]=useState(false);
@@ -19,11 +19,11 @@ export default function SocialLinksEditor({userId,onPrimary}:{userId:string;onPr
  const db=getSupabaseClient();const {data,error}=await db.auth.getUser();if(error||data.user?.id!==userId)throw Error("Sesi tidak sah.");
  const clean:SmartLink[]=[];for(const entry of links){if(!entry.url.trim())continue;try{clean.push({...entry,url:smartUrl(entry.platform,entry.url),label:entry.platform==="Custom"?entry.label.trim().slice(0,60):entry.platform});}catch{throw Error("Pautan "+(entry.label||entry.platform)+" tidak sah. Semak HTTPS dan domain.")}}
  const result=await db.from("profile_smart_links").upsert({user_id:userId,links:clean},{onConflict:"user_id"});if(result.error)throw Error("Pautan gagal disimpan.");
- setLinks(clean);setSaved(true);setMessage("Pautan disimpan. Pautan Public pada portfolio yang sudah diterbitkan dikemas kini.");
+ setLinks(clean);onSaved?.(clean);setSaved(true);setMessage("Pautan disimpan. Pautan Public pada portfolio yang sudah diterbitkan dikemas kini.");
  }catch(e){setMessage(e instanceof Error?e.message:"Gagal menyimpan.");}finally{setBusy(false)}}
  const entries=[...platforms.map(p=>links.find(x=>x.id===p)||{id:p,platform:p,label:p,url:"",public:false}),...customIds.flatMap(id=>links.filter(x=>x.id===id))];
  const filled=links.filter(x=>x.url.trim()).length, publicCount=links.filter(x=>x.public&&x.url.trim()).length;
- return <form id="tf-smart-links" className="tf-card tf-section tf-form tf-smart-manager" onSubmit={e=>{e.preventDefault();void save()}}>
+ return <form className="tf-card tf-section tf-form tf-smart-manager" onSubmit={e=>{e.preventDefault();void save()}}>
  <div className="tf-card-head tf-smart-heading"><div><div className="tf-profile-section-kicker"><Link2 size={15}/> DIGITAL IDENTITY</div><h3>Social Media Manager</h3><p>Smart Links · Hubungkan portfolio dengan semua platform anda.</p></div><div className="tf-smart-counters"><span><strong>{filled}</strong> Pautan</span><span><strong>{publicCount}</strong> Public</span><span><strong>{filled-publicCount}</strong> Private</span></div></div>
  <div className="tf-smart-info"><Lock size={18}/><p>Hanya pautan yang diisi dan ditetapkan <b>Public</b> dipaparkan pada portfolio awam. Pautan utama profil dikawal berasingan.</p></div>
  <div className="tf-smart-grid">{entries.map(entry=>{const Icon=linkIcons[entry.platform];return <div key={entry.id} className="tf-smart-item">

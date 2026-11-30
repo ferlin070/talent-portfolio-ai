@@ -1,3 +1,4 @@
+import PublicSmartLinks from "@/components/public-smart-links";
 import ProjectMedia from "@/components/project-media";
 import Link from "next/link";
 import {
@@ -28,7 +29,7 @@ export type PublicPortfolioProject = {
 
 /** Same Classic template on /u/[slug] and Portfolio Builder preview. */
 export default function PublicPortfolioClassic({
-  template, s, avatar, website, safeProjects, preview=false
+  template, s, avatar, website, safeProjects, preview=false, contactLinks=[]
 }:{
   template:string;
   s:PublicPortfolioSnapshot;
@@ -36,6 +37,7 @@ export default function PublicPortfolioClassic({
   website:string;
   safeProjects:PublicPortfolioProject[];
   preview?:boolean;
+  contactLinks?:unknown;
 }){
   const name=s.name?.trim()||"Professional Portfolio";
   const first=name.split(" ")[0];
@@ -61,7 +63,7 @@ export default function PublicPortfolioClassic({
   </section>
   {experiences.length>0&&<section className="tf-public-v2-section tf-public-v2-journey" id="experience"><div className="tf-public-v2-label">04 / PROFESSIONAL HISTORY</div><h2>Work <em>experience.</em></h2><div className="tf-public-v2-history">{experiences.map((x,i)=><article key={`work-${i}`}><div className="tf-public-v2-history-icon"><BriefcaseBusiness size={20}/></div><div><span>{x.start||"—"} — {x.end||"Present"}</span><h3>{x.role}</h3><b>{x.company}</b><p>{x.description}</p></div></article>)}</div></section>}
   {educations.length>0&&<section className="tf-public-v2-section tf-public-v2-journey" id="education"><div className="tf-public-v2-label">05 / EDUCATIONAL JOURNEY</div><h2>Education &amp; <em>training.</em></h2><div className="tf-public-v2-history">{educations.map((x,i)=><article key={`edu-${i}`}><div className="tf-public-v2-history-icon"><GraduationCap size={20}/></div><div><span>{x.start||"—"} — {x.end||"Present"}</span><h3>{x.qualification}</h3><b>{x.institution}{x.field?" · "+x.field:""}</b><p>{x.description}</p></div></article>)}</div></section>}
-  <section className="tf-public-v2-cta" id="contact"><div className="tf-public-v2-label">LET&apos;S CREATE SOMETHING MEANINGFUL</div><h2>Have something<br/><em>in mind?</em></h2><p>{s.open_to_opportunities?"Terbuka kepada peluang kerjaya dan kolaborasi.":"Maklumat dan pautan profesional pemilik portfolio."}</p>{website?<a href={website} target="_blank" rel="noopener noreferrer">Let&apos;s Connect <ArrowUpRight size={20}/></a>:<span className="tf-public-v2-cta-small">Connect via my professional network.</span>}</section>
+  <PublicSmartLinks theme={classes} links={contactLinks} website={website} available={s.open_to_opportunities===true}/>
   </main><footer className="tf-public-v2-footer"><span>© {new Date().getFullYear()} {name}. All rights reserved.</span><Link href="/">Built with Talentfolio AI ✳</Link><a href={preview?"#home":"#tf-main-content"}>Back to top ↑</a></footer>
  </div>;
 }

@@ -1,3 +1,4 @@
+import PublicSmartLinks from "@/components/public-smart-links";
 import ProjectMedia from "@/components/project-media";
 import {ProjectGallery,type PublishedImage} from "@/components/project-gallery-public";
 import { ArrowDown, ArrowRight, ArrowUpRight, BriefcaseBusiness, Code2, Database, ExternalLink, Globe2, GraduationCap, Laptop2, Layers3, MapPin, Server, TerminalSquare, UserRound, Zap } from "lucide-react";
@@ -9,7 +10,7 @@ export type ThemeEducation = {institution:string;qualification:string;field?:str
 export type ThemeExperience = {company:string;role:string;start?:string|null;end?:string|null;description?:string};
 export type ThemeProps = {
  theme:NewTheme;name:string;headline:string;bio:string;location:string;avatar:string;website:string;
- skills:ThemeSkill[];projects:ThemeProject[];education:ThemeEducation[];experience:ThemeExperience[];preview?:boolean;openToOpportunities?:boolean;
+ skills:ThemeSkill[];projects:ThemeProject[];education:ThemeEducation[];experience:ThemeExperience[];preview?:boolean;openToOpportunities?:boolean;contactLinks?:unknown;
 };
 const safe=(value?:string|null)=>{if(!value)return null;try{const u=new URL(value);return ["https:","http:"].includes(u.protocol)?u.toString():null}catch{return null}};
 const first=(name:string)=>name.trim().split(/\s+/)[0]||"Your Name";
@@ -23,7 +24,7 @@ function Journey({education,experience}:{education:ThemeEducation[];experience:T
  </div>}
 
 const social=(website:string)=>safe(website);
-function Header({theme,name,website}:{theme:NewTheme;name:string;website:string}){return <header className="tpl-header"><a className="tpl-logo" href="#top"><span>{theme==="crimson"?"✳":theme==="neon"?"⬡":"D"}</span>{theme==="amber"?"DEVFUSION":theme==="neon"?"DevPortfolio":name}</a><nav aria-label="Portfolio sections"><a href="#about">About</a><a href="#skills">Skills</a><a href="#projects">Projects</a><a href="#journey">Journey</a><a href="#contact">Contact</a></nav><a className="tpl-header-button" href={social(website)||"#contact"} target={social(website)?"_blank":undefined} rel={social(website)?"noopener noreferrer":undefined}>{theme==="neon"?"Let's Talk":"LET'S TALK"} <ArrowUpRight size={14}/></a></header>}
+function Header({theme,name,website}:{theme:NewTheme;name:string;website:string}){return <header className="tpl-header"><a className="tpl-logo" href="#top"><span>{theme==="crimson"?"✳":theme==="neon"?"⬡":"D"}</span>{theme==="amber"?"DEVFUSION":theme==="neon"?"DevPortfolio":name}</a><nav aria-label="Portfolio sections"><a href="#about">About</a><a href="#skills">Skills</a><a href="#projects">Projects</a><a href="#journey">Journey</a><a href="#contact">Contact</a></nav><a className="tpl-header-button" href="#contact">{theme==="neon"?"Let's Talk":"LET'S TALK"} <ArrowUpRight size={14}/></a></header>}
 
 function Amber({p}:{p:ThemeProps}){
  return <div className="tpl tpl-amber" id="top">
@@ -35,7 +36,7 @@ function Amber({p}:{p:ThemeProps}){
  <section className="tpl-section" id="skills"><div className="tpl-section-heading"><small>MY EXPERTISE</small><h2>Skills &amp; Technologies</h2></div><div className="tpl-split"><div><Skills skills={p.skills}/></div><div className="tpl-tech-grid">{[Code2,Layers3,Server,Database,TerminalSquare,Laptop2].map((Icon,i)=><div key={i}><Icon size={24}/><small>{["Web","Frontend","Backend","Database","Dev Tools","UI & UX"][i]}</small></div>)}</div></div></section>
  <section className="tpl-section" id="projects"><div className="tpl-section-heading"><small>FEATURED PROJECTS</small><h2>Some of my recent work</h2></div><Works projects={p.projects}/></section>
  <Journey education={p.education} experience={p.experience}/>
- <section className="tpl-contact" id="contact"><small>GET IN TOUCH</small><h2>Let&apos;s build something<br/> amazing together.</h2><p>Have a project in mind? Let&apos;s connect.</p>{social(p.website)&&<a href={social(p.website)!} target="_blank" rel="noopener noreferrer">VISIT MY WEBSITE <ArrowUpRight size={16}/></a>}</section><footer className="tpl-footer">© {new Date().getFullYear()} {p.name} <span>Made with Talentfolio AI</span></footer>
+ <PublicSmartLinks theme={p.theme} links={p.contactLinks} website={p.website} available={p.openToOpportunities}/><footer className="tpl-footer">© {new Date().getFullYear()} {p.name} <span>Made with Talentfolio AI</span></footer>
  </div>
 }
 
@@ -48,7 +49,7 @@ function Neon({p}:{p:ThemeProps}){
  <section className="tpl-section" id="skills"><div className="tpl-section-heading"><small>⬡ MY EXPERTISE</small><h2>Skills &amp; Technologies</h2></div><Skills skills={p.skills}/></section>
  <section className="tpl-section" id="projects"><div className="tpl-section-heading"><small>⬡ FEATURED WORK</small><h2>Selected Projects</h2></div><Works projects={p.projects}/></section>
  <Journey education={p.education} experience={p.experience}/>
- <section className="tpl-contact" id="contact"><div><small>LET&apos;S BUILD SOMETHING</small><h2>Amazing together <span>✳</span></h2><p>Gunakan pautan di bawah untuk menghubungi pemilik portfolio.</p></div>{social(p.website)&&<a href={social(p.website)!} target="_blank" rel="noopener noreferrer">Get in Touch <ArrowUpRight size={16}/></a>}</section>
+ <PublicSmartLinks theme={p.theme} links={p.contactLinks} website={p.website} available={p.openToOpportunities}/>
  <footer className="tpl-footer">© {new Date().getFullYear()} {p.name}<span>Powered by Talentfolio AI</span></footer>
  </div>
 }
@@ -61,7 +62,7 @@ function Crimson({p}:{p:ThemeProps}){
  <section className="tpl-section" id="projects"><div className="tpl-crimson-divider"><h2>SELECTED PROJECTS</h2><span>EXPLORE PROJECTS <ArrowRight size={16}/></span></div><Works projects={p.projects}/></section>
  <section className="tpl-crimson-details tpl-section"><div id="skills"><h2>EDUCATION &amp; SKILLS</h2><h3>EXPERTISE</h3><Skills skills={p.skills}/></div><div id="about"><h2>ABOUT MY PROCESS</h2><div className="tpl-crimson-process">{[["DISCOVER","Understand the challenge"],["IDEATE","Explore creative possibilities"],["DESIGN","Plan clear experiences"],["DEVELOP","Build useful solutions"],["DELIVER","Improve with feedback"]].map(([n,d],i)=><div key={n}><span>{two(i+1)}</span><p><b>{n}</b><small>{d}</small></p></div>)}</div></div><div className="tpl-crimson-quote"><span>“</span><h3>Great work is not just how it looks, but how it works.</h3><strong>{p.name}</strong></div></section>
  <Journey education={p.education} experience={p.experience}/>
- <section className="tpl-crimson-contact" id="contact"><div><span>LET&apos;S WORK</span><h2>TOGETHER <b>✳</b></h2><p>{p.openToOpportunities?"Terbuka kepada peluang dan kolaborasi.":"Hubungi saya melalui pautan yang disediakan."}</p></div><div>{p.location&&<p><MapPin size={16}/> {p.location}</p>}{social(p.website)&&<a href={social(p.website)!} target="_blank" rel="noopener noreferrer"><Globe2 size={16}/> Visit my website <ArrowUpRight size={16}/></a>}</div></section>
+ <PublicSmartLinks theme={p.theme} links={p.contactLinks} website={p.website} available={p.openToOpportunities}/>
  <footer className="tpl-footer">© {new Date().getFullYear()} {p.name}<span>Designed with Talentfolio AI</span></footer>
  </div>
 }

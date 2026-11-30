@@ -5,7 +5,6 @@ import PublicPortfolioClassic from "@/components/public-portfolio-classic";
 import type { Metadata } from "next";
 import PortfolioThemes, {type NewTheme} from "@/components/portfolio-themes";
 import ExpansionThemes,{type ExpansionTheme} from "@/components/portfolio-expansion";
-import PublicSmartLinks from "@/components/public-smart-links";
 export const dynamic="force-dynamic"; // Privacy changes must not remain in an ISR cache.
 
 type Snap={
@@ -105,31 +104,30 @@ export default async function PublicPortfolio({params}:{params:Promise<{slug:str
  }));
  const db=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
  const smart=await db.rpc("get_public_smart_links",{p_slug:slug});
- // Fail closed if migration is not available; existing portfolios still render.
- const smartPanel=<PublicSmartLinks links={smart.error?[]:smart.data} theme={portfolio.template}/>;
- const professionalLink=website? <aside aria-label="Pautan profesional" style={{maxWidth:960,margin:"24px auto",padding:"20px",border:"1px solid #cbd5e1",borderRadius:16,background:"#f8fafc",color:"#10243d",overflowWrap:"anywhere"}}><strong>Connect professionally</strong><p>Terokai profil atau laman profesional yang dipilih oleh pemilik portfolio.</p><a href={website} target="_blank" rel="noopener noreferrer nofollow" style={{color:"#0f766e",textDecoration:"underline"}}>{new URL(website).hostname} ↗</a></aside>:null;
+ // Fail closed: never substitute private data for public RPC results.
+ const contactLinks=smart.error?[]:smart.data;
  if(["sunny","student3d","noirluxe"].includes(portfolio.template)){
   return <><ExpansionThemes theme={portfolio.template as ExpansionTheme} name={name} headline={s.headline||""}
-   bio={s.bio||""} location={s.location||""} avatar={avatar||""} website={website||""}
+   bio={s.bio||""} location={s.location||""} avatar={avatar||""} website={website||""} contactLinks={contactLinks}
    skills={skills.map(x=>({name:x.name}))} openToOpportunities={s.open_to_opportunities===true}
    projects={safeProjects.map(x=>({title:x.title,description:x.description,url:x.url,images:x.images}))}
    education={educations.map(x=>({institution:x.institution,qualification:x.qualification,field:x.field,start:x.start,end:x.end,description:x.description}))}
-   experience={experiences.map(x=>({company:x.company,role:x.role,start:x.start,end:x.end,description:x.description}))}/>{professionalLink}{smartPanel}</>;
+   experience={experiences.map(x=>({company:x.company,role:x.role,start:x.start,end:x.end,description:x.description}))}/></>;
  }
  if(["amber","neon","crimson"].includes(portfolio.template)){
    return <><PortfolioThemes theme={portfolio.template as NewTheme}
     name={name} headline={s.headline||""} bio={s.bio||""} location={s.location||""}
-    avatar={avatar||""} website={website||""}
+    avatar={avatar||""} website={website||""} contactLinks={contactLinks}
     skills={skills.map(x=>({name:x.name}))} openToOpportunities={s.open_to_opportunities===true}
     projects={safeProjects.map(p=>({title:p.title,description:p.description,url:p.url,images:p.images}))}
     education={educations.map(x=>({institution:x.institution,qualification:x.qualification,field:x.field,start:x.start,end:x.end,description:x.description}))}
-    experience={experiences.map(x=>({company:x.company,role:x.role,start:x.start,end:x.end,description:x.description}))}/>{professionalLink}{smartPanel}</>;
+    experience={experiences.map(x=>({company:x.company,role:x.role,start:x.start,end:x.end,description:x.description}))}/></>;
  }
  return <><PublicPortfolioClassic
   template={portfolio.template}
   s={s}
   avatar={avatar||""}
-  website={website||""}
+  website={website||""} contactLinks={contactLinks}
   safeProjects={safeProjects}
- />{professionalLink}{smartPanel}</>;
+ /></>;
 }

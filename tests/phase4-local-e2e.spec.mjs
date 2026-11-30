@@ -114,6 +114,14 @@ test("real local Auth, owner isolation, nine published templates and unpublish",
   await expect(social.getByRole("status")).toContainText("Pautan disimpan.");
   await page.reload();
   await expect(social.getByLabel("GitHub",{exact:true})).toHaveValue("https://github.com/tf-private-"+suffix);
+  const savedSummary=page.getByRole("region",{name:"Saved professional links"});
+  await expect(savedSummary.getByRole("link",{name:/wa.me/})).toBeVisible();
+  await expect(savedSummary.getByRole("link",{name:/t.me/})).toBeVisible();
+  await expect(savedSummary.getByRole("link",{name:/github.com/})).toBeVisible();
+  await page.goto(origin+"/portfolio");
+  const draftContact=page.getByRole("complementary",{name:"Connect with me"});
+  await expect(draftContact.getByRole("link",{name:/WhatsApp/})).toBeVisible({timeout:30000});
+  await expect(draftContact.getByRole("link",{name:/GitHub/})).toHaveCount(0);
   const smartRow=checked(await owner.from("profile_smart_links").select("links").eq("user_id",ids[0]).single(),"owner smart links");
   expect(smartRow.links.find(x=>x.id==="GitHub").public).toBe(false);
   expect(checked(await other.from("profile_smart_links").select("links").eq("user_id",ids[0]),"cross owner links")).toEqual([]);
@@ -322,6 +330,8 @@ test("real local Auth, owner isolation, nine published templates and unpublish",
    await expect(publicPage.locator("body")).not.toContainText("TALENTFOLIOQA-PRIVATE");
    const smartPanel=publicPage.getByRole("complementary",{name:"Connect with me"});
    await expect(smartPanel.getByRole("link")).toHaveCount(3);
+   expect(await smartPanel.evaluate(node=>!!node.closest(".tpl,.ex,.tf-public-v2")&&node.id==="contact"&&!!node.closest(".tpl,.ex,.tf-public-v2").querySelector("footer")&&Boolean(node.compareDocumentPosition(node.closest(".tpl,.ex,.tf-public-v2").querySelector("footer"))&Node.DOCUMENT_POSITION_FOLLOWING)),template+" contact inside theme before footer").toBe(true);
+   await expect(publicPage.locator("#contact")).toHaveCount(1);
    await expect(smartPanel.getByRole("link",{name:/WhatsApp/})).toHaveAttribute("href","https://wa.me/60123456789");
    await expect(smartPanel.getByRole("link",{name:/Telegram/})).toBeVisible();
    await expect(smartPanel.getByRole("link",{name:/Synthetic Shop/})).toBeVisible();

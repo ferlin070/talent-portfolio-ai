@@ -9,6 +9,7 @@ import "./quality-fixes.css";
 import "./phase3-premium.css";
 import "./career-studio.css";
 import "./profile-premium.css";
+import "./portfolio-contact.css";
 export const metadata: Metadata = {
  title: "Talentfolio AI — Portfolio, Certificates & Career Growth",
  description: "A premium digital portfolio and personal growth workspace for students and professionals.",
