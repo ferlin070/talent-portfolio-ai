@@ -58,17 +58,28 @@ test("real local Auth, owner isolation, nine published templates and unpublish",
   const social=page.locator("form").filter({has:page.getByRole("heading",{name:"Social Media Manager",exact:true})});
   await expect(social.getByLabel("LinkedIn",{exact:true})).toBeEnabled({timeout:30000});
   await social.getByLabel("LinkedIn",{exact:true}).fill("https://linkedin.com.evil.example/private");
-  await social.getByRole("button",{name:"Simpan pautan peribadi",exact:true}).click();
+  await social.getByRole("button",{name:"Simpan Smart Links",exact:true}).click();
   await expect(social.getByRole("status")).toContainText("Pautan LinkedIn tidak sah");
   await social.getByLabel("LinkedIn",{exact:true}).fill("https://www.linkedin.com/in/tf-private-"+suffix);
   await social.getByLabel("GitHub",{exact:true}).fill("https://github.com/tf-private-"+suffix);
-  await social.getByRole("button",{name:"Simpan pautan peribadi",exact:true}).click();
-  await expect(social.getByRole("status")).toHaveText("Pautan peribadi disimpan.");
+  await social.getByRole("button",{name:"Simpan Smart Links",exact:true}).click();
+  await expect(social.getByRole("status")).toContainText("Pautan disimpan.");
+  await social.getByLabel("WhatsApp",{exact:true}).fill("https://wa.me/60123456789");
+  await social.getByLabel("Public WhatsApp",{exact:true}).check();
+  await social.getByLabel("Telegram",{exact:true}).fill("https://t.me/tf-public-"+suffix);
+  await social.getByLabel("Public Telegram",{exact:true}).check();
+  await social.getByRole("button",{name:"Tambah Custom Link"}).click();
+  await social.getByLabel("Nama pautan 1",{exact:true}).fill("Synthetic Shop");
+  await social.getByLabel("Custom Link 1",{exact:true}).fill("https://example.com/tf-public-"+suffix);
+  await social.getByLabel("Public custom-1",{exact:true}).check();
+  await social.getByRole("button",{name:"Simpan Smart Links",exact:true}).click();
+  await expect(social.getByRole("status")).toContainText("Pautan disimpan.");
   await page.reload();
   await expect(social.getByLabel("GitHub",{exact:true})).toHaveValue("https://github.com/tf-private-"+suffix);
-  const metadata=checked(await owner.auth.getUser(),"owner social metadata").user.user_metadata;
-  expect(metadata.tf_social_links.GitHub).toBe("https://github.com/tf-private-"+suffix);
-  expect(checked(await other.auth.getUser(),"other metadata").user.user_metadata.tf_social_links).toBeUndefined();
+  const smartRow=checked(await owner.from("profile_smart_links").select("links").eq("user_id",ids[0]).single(),"owner smart links");
+  expect(smartRow.links.find(x=>x.id==="GitHub").public).toBe(false);
+  expect(checked(await other.from("profile_smart_links").select("links").eq("user_id",ids[0]),"cross owner links")).toEqual([]);
+  expect((await anon.from("profile_smart_links").select("links")).error).toBeTruthy();
   await page.goto(origin+"/skills");
   const studio=page.getByRole("region",{name:"Career Studio",exact:true});
   await expect(studio).toBeVisible({timeout:30000});
@@ -271,6 +282,13 @@ test("real local Auth, owner isolation, nine published templates and unpublish",
    expect(res?.status(),template).toBe(200);
    await expect(publicPage.locator("body")).toContainText("TALENTFOLIOQA-PUBLIC-PROJECT");
    await expect(publicPage.locator("body")).not.toContainText("TALENTFOLIOQA-PRIVATE");
+   const smartPanel=publicPage.getByRole("complementary",{name:"Connect with me"});
+   await expect(smartPanel.getByRole("link")).toHaveCount(3);
+   await expect(smartPanel.getByRole("link",{name:/WhatsApp/})).toHaveAttribute("href","https://wa.me/60123456789");
+   await expect(smartPanel.getByRole("link",{name:/Telegram/})).toBeVisible();
+   await expect(smartPanel.getByRole("link",{name:/Synthetic Shop/})).toBeVisible();
+   expect(JSON.stringify(checked(await anon.rpc("get_public_smart_links",{p_slug:slug}),"public smart links"))).not.toContain("tf-private-"+suffix);
+
    await expect(publicPage.locator('meta[name="robots"]')).toHaveAttribute("content",/noindex/);
    await expect(publicPage.locator('link[rel="canonical"]')).toHaveAttribute("href",/\/u\/tf-qa-/);
    await publicPage.setViewportSize({width:390,height:844});
@@ -278,7 +296,13 @@ test("real local Auth, owner isolation, nine published templates and unpublish",
    expect(await publicPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),template+" mobile horizontal overflow").toBe(true);
    previous=slug;
   }
+  checked(await owner.from("profile_smart_links").update({links:smartRow.links.map(x=>({...x,public:false}))}).eq("user_id",ids[0]),"revoke public links");
+  expect(checked(await anon.rpc("get_public_smart_links",{p_slug:previous}),"revoked links")).toEqual([]);
+  await publicPage.reload();
+  await expect(publicPage.getByRole("complementary",{name:"Connect with me"})).toHaveCount(0);
   expect((await request.post(endpoint,{headers,data:{action:"unpublish"}})).status()).toBe(200);
+  expect(checked(await anon.rpc("get_public_smart_links",{p_slug:previous}),"unpublished links")).toEqual([]);
+
   expect(checked(await anon.rpc("get_published_portfolio_seo",{p_slug:previous}),"unpublish lookup")).toEqual([]);
   expect((await publicPage.goto(origin+"/u/"+previous))?.status()).toBe(404);
  }finally{

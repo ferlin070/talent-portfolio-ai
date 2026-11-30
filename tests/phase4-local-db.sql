@@ -121,4 +121,63 @@ BEGIN
  END IF;
 END $$;
 RESET ROLE;
+
+-- Smart Links privacy: exercise the real SQL boundary without Docker.
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',true);
+INSERT INTO public.profile_smart_links(user_id,links)
+VALUES ('11111111-1111-4111-8111-111111111111',
+ '[{"id":"WhatsApp","platform":"WhatsApp","url":"https://wa.me/60123456789","public":true},
+ {"id":"Telegram","platform":"Telegram","url":"https://t.me/student","public":true},
+ {"id":"custom-1","platform":"Custom","label":"My site","url":"https://example.invalid/site","public":true},
+ {"id":"GitHub","platform":"GitHub","url":"https://github.com/private-example","public":false},
+ {"id":"LinkedIn","platform":"LinkedIn","url":"https://linkedin.com.evil.invalid/a","public":true},
+ {"id":"Facebook","platform":"Facebook","url":"","public":true},
+ {"id":"Instagram","platform":"Instagram","url":"https://instagram.com/hidden","public":"true"},
+ {"id":"YouTube","platform":"YouTube","url":"javascript:alert(1)","public":true}]'::jsonb);
+DO $smart_qa$
+BEGIN
+ IF jsonb_array_length(public.get_public_smart_links('tf-ci-fixture-a'))<>3 THEN RAISE EXCEPTION 'Smart Links public allowlist failed'; END IF;
+ IF (SELECT count(*) FROM public.profile_smart_links)<>1 THEN RAISE EXCEPTION 'Owner smart links read failed'; END IF;
+ IF has_table_privilege('anon','public.profile_smart_links','SELECT') THEN RAISE EXCEPTION 'Anonymous raw smart links read granted'; END IF;
+END $smart_qa$;
+SELECT set_config('request.jwt.claim.sub','22222222-2222-4222-8222-222222222222',true);
+DO $smart_qa$
+DECLARE affected integer;
+BEGIN
+ IF EXISTS(SELECT 1 FROM public.profile_smart_links) THEN RAISE EXCEPTION 'Cross owner smart links read'; END IF;
+ UPDATE public.profile_smart_links SET links='[]';
+ GET DIAGNOSTICS affected=ROW_COUNT;
+ IF affected<>0 THEN RAISE EXCEPTION 'Cross owner smart links update'; END IF;
+ BEGIN
+ INSERT INTO public.profile_smart_links(user_id) VALUES('11111111-1111-4111-8111-111111111111');
+ RAISE EXCEPTION 'Cross owner smart links insert';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
+END $smart_qa$;
+RESET ROLE;
+SET LOCAL ROLE anon;
+DO $smart_qa$
+DECLARE visible jsonb:=public.get_public_smart_links('tf-ci-fixture-a');
+BEGIN
+ IF jsonb_array_length(visible)<>3 OR visible::text LIKE '%private-example%' OR visible::text LIKE '%evil.invalid%' OR visible::text LIKE '%hidden%' THEN RAISE EXCEPTION 'Anonymous smart link privacy failure'; END IF;
+ IF public.get_public_smart_links('tf-ci-missing')<>'[]'::jsonb THEN RAISE EXCEPTION 'Unknown slug reveals links'; END IF;
+END $smart_qa$;
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',true);
+UPDATE public.profile_smart_links SET links='[{"id":"WhatsApp","platform":"WhatsApp","url":"https://wa.me/60123456789","public":false}]'::jsonb;
+DO $smart_qa$
+BEGIN
+ IF public.get_public_smart_links('tf-ci-fixture-a')<>'[]'::jsonb THEN RAISE EXCEPTION 'Smart link privacy revocation failed'; END IF;
+END $smart_qa$;
+UPDATE public.profile_smart_links SET links='[{"id":"WhatsApp","platform":"WhatsApp","url":"https://wa.me/60123456789","public":true}]'::jsonb;
+UPDATE public.portfolio_publications SET published=false WHERE user_id='11111111-1111-4111-8111-111111111111';
+DO $smart_qa$
+BEGIN
+ IF public.get_public_smart_links('tf-ci-fixture-a')<>'[]'::jsonb THEN RAISE EXCEPTION 'Unpublished portfolio reveals links'; END IF;
+END $smart_qa$;
+RESET ROLE;
+SELECT 'PASS: Smart Links owner isolation, public allowlist, revoke, unpublish' AS result;
+
 ROLLBACK;
