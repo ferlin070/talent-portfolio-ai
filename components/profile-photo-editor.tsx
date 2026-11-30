@@ -56,7 +56,7 @@ export default function ProfilePhotoEditor({userId,url,onChange}:{userId:string;
  return <section id="tf-profile-photo" className="tf-card tf-photo-editor tf-profile-photo-card">
   <div className="tf-card-head"><div><h3>Profile Photo</h3><p>Gambar profesional yang dipaparkan pada portfolio anda</p></div><span className="tf-pill"><Camera size={13}/> Avatar</span></div>
   <div className="tf-photo-editor-main"><div className="tf-photo-avatar">
-  {(preview||url)?<img src={preview||url} alt="Pratonton gambar profil" referrerPolicy="no-referrer"/>:<UserRound size={51}/>}
+  <div className="tf-photo-crop">{(preview||url)?<img src={preview||url} alt="Pratonton gambar profil" referrerPolicy="no-referrer"/>:<UserRound size={51} aria-hidden="true"/>}</div>
   <button type="button" disabled={busy} onClick={()=>input.current?.click()} aria-label="Pilih gambar profil"><Camera size={16}/></button></div>
   <div className="tf-photo-action"><h4>Gambar profesional</h4><p>JPG, PNG atau WebP · maksimum 2 MB.</p>
   <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>selectFile(e.target.files?.[0]||null)} className="tf-visually-hidden"/>

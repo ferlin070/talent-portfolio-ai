@@ -54,17 +54,43 @@ test("real local Auth, owner isolation, nine published templates and unpublish",
    expect(result?.status()).toBe(200);
    await expect(page).toHaveURL(origin+route);
   }
+  // Generate a non-square local fixture: the former empty-avatar test missed intrinsic image overflow.
+  const portraitData=await page.evaluate(()=>{const c=document.createElement("canvas");c.width=360;c.height=640;const ctx=c.getContext("2d");ctx.fillStyle="#31517d";ctx.fillRect(0,0,360,640);ctx.fillStyle="#e7bf95";ctx.fillRect(85,60,190,240);ctx.fillStyle="#16233e";ctx.fillRect(45,330,270,310);return c.toDataURL("image/png").split(",")[1]});
+  const portraitPath=ids[0]+"/qa-portrait-"+suffix+".png";
+  checked(await owner.storage.from("profile-photos").upload(portraitPath,Buffer.from(portraitData,"base64"),{contentType:"image/png"}),"synthetic portrait upload");
+  const portraitUrl=owner.storage.from("profile-photos").getPublicUrl(portraitPath).data.publicUrl;
+  checked(await owner.from("profiles").update({avatar_url:portraitUrl}).eq("user_id",ids[0]),"synthetic portrait profile");
   await page.goto(origin+"/profile");
   const hero=page.getByRole("region",{name:"Professional profile header"});
   await expect(hero.getByRole("heading",{name:"Talentfolio QA Alpha",exact:true})).toBeVisible({timeout:30000});
   await expect(hero.getByRole("progressbar",{name:"Kelengkapan profil"})).toBeVisible();
   await expect(page.getByRole("heading",{name:"Profile Photo",exact:true})).toBeVisible();
-  for(const width of [1440,768,390,320]){
+  const photoCard=page.locator("#tf-profile-photo");
+  const photoImage=photoCard.getByRole("img",{name:"Pratonton gambar profil"});
+  await expect(photoImage).toBeVisible();
+  await expect.poll(()=>photoImage.evaluate(img=>img.complete&&img.naturalHeight>img.naturalWidth)).toBe(true);
+  for(const width of [1440,1024,768,390,320]){
    await page.setViewportSize({width,height:900});
    await expect(hero.getByRole("link",{name:"Edit Profile"})).toBeVisible();
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"profile overflow at "+width).toBe(true);
+   const bounds=await photoCard.evaluate(card=>{
+    const rect=s=>card.querySelector(s).getBoundingClientRect();
+    const img=rect(".tf-photo-crop img"),crop=rect(".tf-photo-crop"),frame=rect(".tf-photo-avatar"),title=rect(".tf-photo-action h4"),action=rect(".tf-photo-action");
+    const cardRect=card.getBoundingClientRect();
+    return {contained:img.left>=crop.left-1&&img.right<=crop.right+1&&img.top>=crop.top-1&&img.bottom<=crop.bottom+1, noTitleOverlap:img.right<=title.left||img.left>=title.right||img.bottom<=title.top||img.top>=title.bottom, frameInside:frame.left>=cardRect.left&&frame.right<=cardRect.right, actionInside:action.left>=cardRect.left-1&&action.right<=cardRect.right+1};
+   });
+   expect(bounds,"portrait geometry at "+width).toEqual({contained:true,noTitleOverlap:true,frameInside:true,actionInside:true});
+   const heroContained=await hero.evaluate(node=>{const f=node.querySelector(".tf-profile-portrait").getBoundingClientRect(),i=node.querySelector(".tf-profile-portrait img").getBoundingClientRect();return i.top>=f.top&&i.bottom<=f.bottom&&i.left>=f.left&&i.right<=f.right});
+   expect(heroContained,"header portrait at "+width).toBe(true);
   }
   await page.setViewportSize({width:1440,height:900});
+  // Test unsaved tall preview too; clear selection without modifying the saved photo.
+  await photoCard.locator('input[type="file"]').setInputFiles({name:"preview-portrait.png",mimeType:"image/png",buffer:Buffer.from(portraitData,"base64")});
+  await expect(photoImage).toHaveAttribute("src",/^blob:/);
+  await expect.poll(()=>photoImage.evaluate(img=>img.complete&&img.naturalHeight===640)).toBe(true);
+  expect(await photoCard.evaluate(card=>{const img=card.querySelector(".tf-photo-crop img").getBoundingClientRect(),crop=card.querySelector(".tf-photo-crop").getBoundingClientRect(),title=card.querySelector(".tf-photo-action h4").getBoundingClientRect();return img.bottom<=crop.bottom+1&&img.bottom<title.top})).toBe(true);
+  await photoCard.locator('input[type="file"]').setInputFiles([]);
+  await expect(photoImage).toHaveAttribute("src",portraitUrl);
   await hero.getByRole("link",{name:"Smart Links Urus pautan anda"}).click();
   await expect(page).toHaveURL(/#tf-smart-links$/);
   const social=page.locator("form").filter({has:page.getByRole("heading",{name:"Social Media Manager",exact:true})});
@@ -322,6 +348,7 @@ test("real local Auth, owner isolation, nine published templates and unpublish",
   await adminContext.close();
   await Promise.allSettled(clients.map(c=>c.auth.signOut()));
   if(tenantIds.length)await admin.from("institutions").delete().in("id",tenantIds);
+  if(ids[0])await admin.storage.from("profile-photos").remove([ids[0]+"/qa-portrait-"+suffix+".png"]);
   for(const id of ids)await admin.auth.admin.deleteUser(id);
  }
 });

@@ -49,3 +49,14 @@ html.tf-dark .tf-smart-item{background:#17243a;border-color:#34435e}html.tf-dark
 @media(max-width:1200px){.tf-profile-identity{grid-template-columns:96px minmax(0,1fr)}.tf-profile-progress{grid-column:2}.tf-profile-portrait{width:96px;height:96px;align-self:start}.tf-profile-grid{grid-template-columns:minmax(0,1fr) minmax(0,1.7fr)}}
 @media(max-width:840px){.tf-profile-hero{padding:20px}.tf-profile-grid{grid-template-columns:minmax(0,1fr)}.tf-profile-photo-card .tf-photo-editor-main{flex-direction:row;text-align:left;align-items:center}.tf-profile-photo-card .tf-photo-action .tf-form-actions{justify-content:flex-start}}
 @media(max-width:560px){.tf-profile-hero{padding:18px;border-radius:16px}.tf-profile-identity{grid-template-columns:minmax(0,1fr);gap:13px}.tf-profile-portrait{width:86px;height:86px}.tf-profile-progress{grid-column:1}.tf-profile-shortcuts{grid-template-columns:minmax(0,1fr);margin-top:17px;padding-top:15px}.tf-profile-hero-actions>a{flex:1;min-width:0}.tf-profile-photo-card .tf-photo-editor-main{flex-direction:column;text-align:center}.tf-profile-photo-card .tf-photo-action .tf-form-actions{justify-content:center}.tf-profile-information .tf-formgrid,.tf-smart-grid{grid-template-columns:minmax(0,1fr)}.tf-smart-footer>*{width:100%}.tf-smart-item{padding:12px}.tf-smart-heading h3{font-size:18px}}
+
+/* Fixed-size crop plane: grid intrinsic image sizing must not affect the card. */
+.tf-profile-photo-card .tf-photo-avatar{display:block;width:128px;height:128px;min-width:128px;min-height:128px;flex:0 0 auto;position:relative;box-sizing:border-box;overflow:visible;margin:0 0 5px;isolation:isolate}
+.tf-profile-photo-card .tf-photo-crop{position:absolute;inset:0;overflow:hidden;border-radius:20px;display:grid;place-items:center;min-width:0;min-height:0}
+.tf-profile-photo-card .tf-photo-crop>img,.tf-profile-portrait>img{position:absolute;inset:0;display:block;width:100%;height:100%;min-width:0;min-height:0;max-width:100%;max-height:100%;object-fit:cover;object-position:center 25%;border-radius:inherit}
+.tf-profile-photo-card .tf-photo-avatar>button{z-index:1;right:-4px;bottom:-4px}
+.tf-profile-photo-card .tf-photo-editor-main{gap:18px}
+.tf-profile-photo-card .tf-photo-action{position:relative;min-width:0}
+.tf-profile-photo-card .tf-photo-action h4{margin:0 0 8px}
+.tf-profile-portrait{position:relative;isolation:isolate;min-width:0;min-height:0;overflow:hidden}
+@media(max-width:560px){.tf-profile-photo-card .tf-photo-editor-main{gap:18px}.tf-profile-photo-card .tf-photo-avatar{width:116px;height:116px;min-width:116px;min-height:116px}}
