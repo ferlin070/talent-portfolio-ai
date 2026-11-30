@@ -3,7 +3,8 @@
     "deploymentEnabled": {
       "feature/smart-links": false,
       "feature/profile-premium": false,
-      "fix/profile-photo-containment": false
+      "fix/profile-photo-containment": false,
+      "fix/integrated-portfolio-contact": false
     }
   }
 }

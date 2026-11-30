@@ -29,6 +29,7 @@ const LearningTracker=dynamic(()=>import("@/components/learning-tracker"),{loadi
 const CareerStudio=dynamic(()=>import("@/components/career-studio"),{loading:chunkPlaceholder});
 const AIAnalysis=dynamic(()=>import("@/components/ai-skills-analysis"),{loading:chunkPlaceholder});
 const PromptGenerator=dynamic(()=>import("@/components/prompt-generator"),{loading:chunkPlaceholder});
+import {readSmartLinks,legacySmartLinks,type SmartLink} from "@/lib/social-links";
 import ConfirmDialog from "@/components/confirm-dialog";
 import {CAREER_TARGETS, measureCareerTarget} from "@/lib/career-targets";
 import {PUBLIC_SECTIONS, DEFAULT_PUBLIC_SECTIONS, normalizeSections, buildDraftSnapshot, visualFingerprint, snapshotFingerprint, validPortfolioSlug, type PortfolioSections} from "@/lib/portfolio-publishing";
@@ -52,6 +53,8 @@ export default function Workspace(){
  const client=useMemo(()=>getSupabaseClient(),[]);
  const [userId,setUserId]=useState<string|null>(null),[email,setEmail]=useState(""),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[mobile,setMobile]=useState(false),[notice,setNotice]=useState("");
  const [profile,setProfile]=useState<Profile>(empty),[projects,setProjects]=useState<Project[]>([]),[certs,setCerts]=useState<Certificate[]>([]),[skills,setSkills]=useState<Skill[]>([]),[education,setEducation]=useState<Education[]>([]),[workHistory,setWorkHistory]=useState<Work[]>([]),[publication,setPublication]=useState<Publication|null>(null),[projectImages,setProjectImages]=useState<GalleryImage[]>([]);
+ const [savedSmartLinks,setSavedSmartLinks]=useState<SmartLink[]>([]);
+ const [smartStatus,setSmartStatus]=useState<"loading"|"ready"|"error">("loading");
  const [dashboardTheme,setDashboardTheme]=useState<"default"|"neumorph">("default");
  const sidebarRef=useRef<HTMLElement|null>(null);
  const menuButtonRef=useRef<HTMLButtonElement|null>(null);
@@ -134,6 +137,7 @@ export default function Workspace(){
  useEffect(()=>{let active=true;(async()=>{try{const {data,error}=await client.auth.getUser();if(error)throw error;if(!active)return;
   if(data.user){setUserId(data.user.id);setEmail(data.user.email||"");await refresh(data.user.id);const {data:settings,error:settingsError}=await client.from("dashboard_preferences").select("theme").eq("user_id",data.user.id).maybeSingle();if(settingsError)throw settingsError;if(active)setDashboardTheme(settings?.theme==="neumorph"?"neumorph":"default");}
  }catch(e){if(active)setNotice(errText(e));}finally{if(active)setLoading(false)}})();return()=>{active=false};},[client,refresh]);
+ useEffect(()=>{if(!userId||!["profile","portfolio"].includes(section))return;let active=true;setSmartStatus("loading");void(async()=>{try{const {data,error}=await client.auth.getUser();if(error||data.user?.id!==userId)throw Error("Sesi tidak sah");const row=await client.from("profile_smart_links").select("links").eq("user_id",userId).maybeSingle();if(row.error)throw row.error;if(active){setSavedSmartLinks(row.data?readSmartLinks(row.data.links):legacySmartLinks(data.user.user_metadata.tf_social_links));setSmartStatus("ready")}}catch{if(active){setSavedSmartLinks([]);setSmartStatus("error")}}})();return()=>{active=false}},[client,userId,section]);
  async function run(action:()=>Promise<void>){setBusy(true);setNotice("");try{await action();if(userId)await refresh(userId)}catch(e){setNotice(errText(e))}finally{setBusy(false)}}
  const completenessFactors=[
   !!profile.display_name,!!profile.headline,!!profile.bio,
@@ -314,12 +318,16 @@ export default function Workspace(){
   <a href="#tf-smart-links"><Globe2 size={19}/><span><b>Smart Links</b><small>Urus pautan anda</small></span><ArrowRight size={15}/></a>
  </nav>
  </section>
+ <section className="tf-card tf-section tf-profile-link-summary" aria-label="Saved professional links"><div className="tf-card-head"><div><h3>Smart Links</h3><p>Pautan yang telah disimpan · Public / Private</p></div><a className="tf-btn" href="#tf-smart-links"><Plus size={15}/> Urus Smart Links</a></div>
+ {smartStatus==="loading"?<p className="tf-muted">Memuatkan pautan...</p>:smartStatus==="error"?<p role="alert">Pautan tidak dapat dimuatkan. Cuba muat semula halaman.</p>:savedSmartLinks.length?<div className="tf-profile-link-list">{savedSmartLinks.map(link=><div key={link.id}><span><Globe2 size={16}/><b>{link.platform==="Custom"?(link.label||"Custom Link"):link.platform}</b></span><a href={link.url} target="_blank" rel="noopener noreferrer">{link.url} <ExternalLink size={12}/></a><small className={link.public?"tf-link-public":"tf-link-private"}>{link.public?"Public":"Private"}</small></div>)}</div>:<p className="tf-muted">Belum ada Smart Links disimpan. Tekan Urus Smart Links, masukkan URL, pilih Public jika mahu dipaparkan dan simpan.</p>}
+ {profile.website&&onlyHttp(profile.website)&&<div className="tf-profile-legacy-link"><span>Pautan utama profil (berasingan)</span><a href={onlyHttp(profile.website)!} target="_blank" rel="noopener noreferrer">{profile.website} <ExternalLink size={12}/></a></div>}
+ </section>
  <div className="tf-profile-grid">
  <ProfilePhotoEditor userId={userId} url={profile.avatar_url} onChange={url=>setProfile(p=>({...p,avatar_url:url}))}/>
  <form id="tf-profile-information" className="tf-card tf-section tf-form tf-profile-information" onSubmit={e=>{e.preventDefault();void run(async()=>{if(profile.website.trim()&&!onlyHttp(profile.website.trim()))throw new Error("Gunakan pautan http/https yang sah.");const {error}=await client.from("profiles").upsert({user_id:userId,...profile,website:profile.website.trim(),is_public:false,updated_at:new Date().toISOString()},{onConflict:"user_id"});if(error)throw error;setNotice("Profil disimpan.")})}}>
  <div className="tf-card-head"><div><h3>Personal Information</h3><p>Maklumat identiti dan ringkasan profesional anda.</p></div><span className="tf-pill">ACCOUNT</span></div><div className="tf-formgrid"><label>Nama penuh<input required value={profile.display_name} onChange={e=>setProfile({...profile,display_name:e.target.value})} maxLength={100}/></label><label>Jenis akaun<select value={profile.user_type} onChange={e=>setProfile({...profile,user_type:e.target.value as Profile["user_type"]})}><option value="student">Pelajar</option><option value="worker">Pekerja</option></select></label><label>Headline profesional<input value={profile.headline} onChange={e=>setProfile({...profile,headline:e.target.value})} maxLength={160} placeholder="Contoh: Junior Software Developer"/></label><label>Lokasi (pilihan)<input value={profile.location} onChange={e=>setProfile({...profile,location:e.target.value})} maxLength={100}/></label><label>Pautan profesional utama (pilihan)<input type="url" value={profile.website} onChange={e=>setProfile({...profile,website:e.target.value})} placeholder="https://linkedin.com/in/nama" maxLength={300}/><small>Pilih satu pautan utama: LinkedIn, GitHub, media sosial atau website. Penerbitan tertakluk pada pilihan Website dalam Portfolio Builder.</small></label><label className="tf-span2">Tentang saya<textarea rows={5} value={profile.bio} onChange={e=>setProfile({...profile,bio:e.target.value})} maxLength={3000} placeholder="Ceritakan latar belakang, pengalaman dan matlamat anda..."/></label></div>
  <p className="tf-hint"><ShieldCheck size={15}/> Profil database kekal peribadi. Portfolio hanya memaparkan medan yang dipilih apabila anda menekan Publish.</p>
- <div className="tf-form-actions"><button className="tf-btn" disabled={busy}>Simpan Profil <CheckCircle2 size={16}/></button><button type="button" className="tf-btn tf-btn-outline" onClick={async()=>{await client.auth.signOut();window.location.assign("/auth")}}><LogOut size={15}/> Log keluar</button></div></form></div><SocialLinksEditor key={userId} userId={userId} onPrimary={website=>setProfile(p=>({...p,website}))}/></>}
+ <div className="tf-form-actions"><button className="tf-btn" disabled={busy}>Simpan Profil <CheckCircle2 size={16}/></button><button type="button" className="tf-btn tf-btn-outline" onClick={async()=>{await client.auth.signOut();window.location.assign("/auth")}}><LogOut size={15}/> Log keluar</button></div></form></div><div id="tf-smart-links" className="tf-smart-anchor"><SocialLinksEditor key={userId} userId={userId} onPrimary={website=>setProfile(p=>({...p,website}))} onSaved={links=>{setSavedSmartLinks(links);setSmartStatus("ready")}}/></div></>}
  {section==="projects"&&<><div className="tf-headingrow"><div><div className="tf-eyebrow">YOUR WORK</div><h1>Featured Projects</h1><p>Dokumentasikan hasil kerja dan pilih projek untuk portfolio awam.</p></div></div>
  <div className="tf-two"><form className="tf-card tf-section tf-form" onSubmit={e=>{e.preventDefault();void run(async()=>{if(projectForm.url&&!onlyHttp(projectForm.url))throw new Error("Gunakan URL http/https yang sah.");const {error}=await client.from("projects").insert({user_id:userId,...projectForm,url:projectForm.url||null});if(error)throw error;setProjectForm({title:"",description:"",url:"",is_public:true});setNotice("Projek ditambah.")})}}>
  <div className="tf-card-head"><h3>Add New Project</h3><Plus size={18}/></div><label>Nama projek<input required maxLength={120} value={projectForm.title} onChange={e=>setProjectForm({...projectForm,title:e.target.value})}/></label><label>Penerangan<textarea rows={4} maxLength={2000} value={projectForm.description} onChange={e=>setProjectForm({...projectForm,description:e.target.value})}/></label><label>Pautan projek (pilihan)<input type="url" value={projectForm.url} onChange={e=>setProjectForm({...projectForm,url:e.target.value})} placeholder="https://..."/></label><label className="tf-checkbox"><input type="checkbox" checked={projectForm.is_public} onChange={e=>setProjectForm({...projectForm,is_public:e.target.checked})}/> Boleh dipaparkan dalam portfolio apabila diterbitkan</label><button className="tf-btn" disabled={busy}><Plus size={15}/> Tambah Projek</button></form>
@@ -396,13 +404,13 @@ export default function Workspace(){
    </button>)}
  </div>
  <div className="tf-preview-privacy" role="note">
-  Pratonton ini menggunakan pilihan seksyen semasa. Sijil peribadi dan alamat e-mel tidak akan dipaparkan.
+  Pratonton ini menggunakan pilihan seksyen semasa dan Smart Links Public yang telah disimpan. Sijil peribadi dan alamat e-mel tidak akan dipaparkan.
  </div>
  {(["sunny","student3d","noirluxe"] as string[]).includes(theme)?
   <div className="tf-portfolio-new-preview"><ExpansionThemes
     theme={theme as ExpansionTheme} name={username} headline={profile.headline}
     bio={profile.bio} location={previewLocation} avatar={profile.avatar_url}
-    website={previewWebsite} skills={previewSkills} projects={previewProjects}
+    website={previewWebsite} contactLinks={savedSmartLinks} skills={previewSkills} projects={previewProjects}
     education={previewEducation.map(e=>({institution:e.institution,qualification:e.qualification,field:e.field_of_study,start:e.start_year,end:e.end_year,description:e.description}))}
     experience={previewExperience.map(e=>({company:e.company,role:e.role,start:e.start_date,end:e.end_date,description:e.description}))}
     certCount={0} openToOpportunities={openToOpportunities} preview/></div>:
@@ -410,7 +418,7 @@ export default function Workspace(){
    <div className="tf-portfolio-new-preview"><PortfolioThemes
      theme={theme as NewTheme} name={username} headline={profile.headline}
      bio={profile.bio} location={previewLocation} avatar={profile.avatar_url}
-     website={previewWebsite} skills={previewSkills} projects={previewProjects}
+     website={previewWebsite} contactLinks={savedSmartLinks} skills={previewSkills} projects={previewProjects}
      education={previewEducation.map(e=>({institution:e.institution,qualification:e.qualification,field:e.field_of_study,start:e.start_year,end:e.end_year,description:e.description}))}
      experience={previewExperience.map(e=>({company:e.company,role:e.role,start:e.start_date,end:e.end_date,description:e.description}))}
      openToOpportunities={openToOpportunities} preview/></div>:
@@ -421,6 +429,7 @@ export default function Workspace(){
      s={draftSnapshot}
      avatar={profile.avatar_url}
      website={previewWebsite}
+     contactLinks={savedSmartLinks}
      safeProjects={previewProjects.map(project=>({
       title:project.title,description:project.description,
       url:project.url||"",images:project.images
