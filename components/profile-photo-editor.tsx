@@ -53,17 +53,17 @@ export default function ProfilePhotoEditor({userId,url,onChange}:{userId:string;
   if(value.size>MAX){setMessage("Gambar mesti kurang daripada 2 MB.");return;}
   setFile(value);
  }
- return <section className="tf-card tf-photo-editor">
+ return <section id="tf-profile-photo" className="tf-card tf-photo-editor tf-profile-photo-card">
   <div className="tf-card-head"><div><h3>Profile Photo</h3><p>Gambar profesional yang dipaparkan pada portfolio anda</p></div><span className="tf-pill"><Camera size={13}/> Avatar</span></div>
   <div className="tf-photo-editor-main"><div className="tf-photo-avatar">
   {(preview||url)?<img src={preview||url} alt="Pratonton gambar profil" referrerPolicy="no-referrer"/>:<UserRound size={51}/>}
   <button type="button" disabled={busy} onClick={()=>input.current?.click()} aria-label="Pilih gambar profil"><Camera size={16}/></button></div>
-  <div className="tf-photo-action"><h4>Make a great first impression.</h4><p>Upload gambar muka yang jelas. JPG, PNG atau WebP, maksimum 2 MB.</p>
+  <div className="tf-photo-action"><h4>Gambar profesional</h4><p>JPG, PNG atau WebP · maksimum 2 MB.</p>
   <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>selectFile(e.target.files?.[0]||null)} className="tf-visually-hidden"/>
   <div className="tf-form-actions"><button className="tf-btn tf-btn-outline" disabled={busy} type="button" onClick={()=>input.current?.click()}><UploadCloud size={16}/> Pilih Gambar</button>
   {file&&<button className="tf-btn" disabled={busy} onClick={()=>void upload()}><CheckCircle2 size={16}/> Simpan Gambar</button>}
   {url&&<button className="tf-btn tf-btn-outline" disabled={busy} onClick={()=>setPendingDelete(true)}><Trash2 size={15}/> Buang</button>}</div>
-  </div></div><p className="tf-photo-privacy">Perhatian: gambar disimpan dalam storan awam untuk paparan portfolio. Jangan muat naik gambar sensitif. Penerbitan portfolio tetap dikawal secara berasingan.</p>
+  </div></div><p className="tf-photo-privacy">Gambar disimpan dalam storan awam. Elakkan gambar sensitif; penerbitan portfolio dikawal secara berasingan.</p>
   {message&&<p className="tf-hint" role="status">{message}</p>}
  <ConfirmDialog
   open={pendingDelete}

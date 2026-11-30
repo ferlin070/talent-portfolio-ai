@@ -55,6 +55,18 @@ test("real local Auth, owner isolation, nine published templates and unpublish",
    await expect(page).toHaveURL(origin+route);
   }
   await page.goto(origin+"/profile");
+  const hero=page.getByRole("region",{name:"Professional profile header"});
+  await expect(hero.getByRole("heading",{name:"Talentfolio QA Alpha",exact:true})).toBeVisible({timeout:30000});
+  await expect(hero.getByRole("progressbar",{name:"Kelengkapan profil"})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Profile Photo",exact:true})).toBeVisible();
+  for(const width of [1440,768,390,320]){
+   await page.setViewportSize({width,height:900});
+   await expect(hero.getByRole("link",{name:"Edit Profile"})).toBeVisible();
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"profile overflow at "+width).toBe(true);
+  }
+  await page.setViewportSize({width:1440,height:900});
+  await hero.getByRole("link",{name:"Smart Links Urus pautan anda"}).click();
+  await expect(page).toHaveURL(/#tf-smart-links$/);
   const social=page.locator("form").filter({has:page.getByRole("heading",{name:"Social Media Manager",exact:true})});
   await expect(social.getByLabel("LinkedIn",{exact:true})).toBeEnabled({timeout:30000});
   await social.getByLabel("LinkedIn",{exact:true}).fill("https://linkedin.com.evil.example/private");
