@@ -307,6 +307,7 @@ test("real local Auth, owner isolation, nine published templates and unpublish",
   expect((await request.post(endpoint,{headers:{...headers,origin:"https://untrusted.example"},data:{action:"publish"}})).status()).toBe(403);
   expect((await request.post(endpoint,{data:{action:"publish"}})).status()).toBe(401);
   const publicPage=await publicContext.newPage();
+  expect((await publicPage.goto(origin+"/u/tf-ci-missing-"+suffix))?.status()).toBe(404);
   let previous=null;
   for(const template of themes){
    const slug="tf-qa-"+suffix+"-"+template;

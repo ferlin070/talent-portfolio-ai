@@ -1,11 +1,12 @@
 import { ImageResponse } from "next/og";
+import { publicRead } from "@/lib/public-recovery";
 import { createClient } from "@supabase/supabase-js";
 
 export const runtime = "nodejs";
 export const alt = "Pratonton portfolio profesional — Talentfolio AI";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
-export const revalidate = 300;
+export const dynamic = "force-dynamic"; // Never retain a stale published identity after unpublish.
 
 export default async function OpenGraphImage({
   params,
@@ -23,9 +24,7 @@ export default async function OpenGraphImage({
       auth: { persistSession: false, autoRefreshToken: false },
     });
 
-    const { data } = await client.rpc("get_published_portfolio_seo", {
-      p_slug: slug,
-    });
+    const { data } = await publicRead(()=>client.rpc("get_published_portfolio_seo", {p_slug:slug}).abortSignal(AbortSignal.timeout(3000)));
 
     const snapshot = Array.isArray(data) ? data[0]?.snapshot : null;
     if (snapshot) {

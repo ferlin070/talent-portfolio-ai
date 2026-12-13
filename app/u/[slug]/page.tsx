@@ -1,4 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
+import { cache } from "react";
+import { publicRead, safeFailure, PublicLookupUnavailable } from "@/lib/public-recovery";
 import { notFound } from "next/navigation";
 import type {PublishedImage} from "@/components/project-gallery-public";
 import PublicPortfolioClassic from "@/components/public-portfolio-classic";
@@ -21,32 +23,37 @@ function validAvatar(raw:string){
  if(!base)return null;
  try {const u=new URL(raw);const project=new URL(base);return u.origin===project.origin&&u.pathname.startsWith("/storage/v1/object/public/profile-photos/")?raw:null} catch{return null}
 }
-async function fetchPortfolio(slug:string):Promise<Portfolio>{
+const fetchPortfolio=cache(async (slug:string):Promise<Portfolio>=>{
  if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)||slug.length<3||slug.length>48)notFound();
  const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
- if(!url||!key)throw new Error("Public portfolio database configuration is missing");
+ if(!url||!key){console.error("[public-portfolio] missing configuration");throw new PublicLookupUnavailable()}
  const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
- const {data,error}=await db.rpc("get_published_portfolio_seo",{p_slug:slug});
+ const result=await publicRead(()=>db.rpc("get_published_portfolio_seo",{p_slug:slug}).abortSignal(AbortSignal.timeout(4500)));
+ const {data,error}=result;
  if(error){
   // Do not misreport a database/schema outage as an unpublished portfolio.
-  console.error("[public-portfolio] lookup failed", {code:error.code});
-  throw new Error("Public portfolio lookup temporarily unavailable");
+  console.error("[public-portfolio] lookup failed",safeFailure(result));
+  throw new PublicLookupUnavailable();
  }
  if(!Array.isArray(data)||data.length>1){
   console.error("[public-portfolio] unexpected RPC response");
-  throw new Error("Public portfolio lookup temporarily unavailable");
+  throw new PublicLookupUnavailable();
  }
  if(data.length===0)notFound();
  const published=data[0] as Portfolio;
  return {slug:published.slug,template:published.template,snapshot:published.snapshot||{},noindex:published.noindex===true,updated_at:published.updated_at};
-}
+});
 const siteOrigin="https://talent-portfolio-ai.vercel.app";
 
 export async function generateMetadata(
  {params}:{params:Promise<{slug:string}>}
 ):Promise<Metadata>{
  const {slug}=await params;
- const publication=await fetchPortfolio(slug);
+ let publication:Portfolio;
+ try{publication=await fetchPortfolio(slug)}catch(error){
+  if(error instanceof PublicLookupUnavailable)return {title:"Portfolio temporarily unavailable | Talentfolio AI",robots:{index:false,follow:false}};
+  throw error; // Preserve Next.js notFound, never turn a transport failure into a 404.
+ }
  const snapshot=publication.snapshot;
  const name=snapshot.name?.trim()||"Portfolio Profesional";
  const headline=snapshot.headline?.trim()||"Portfolio";
@@ -103,7 +110,8 @@ export default async function PublicPortfolio({params}:{params:Promise<{slug:str
    .slice(0,12)
  }));
  const db=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
- const smart=await db.rpc("get_public_smart_links",{p_slug:slug});
+ const smart=await publicRead(()=>db.rpc("get_public_smart_links",{p_slug:slug}).abortSignal(AbortSignal.timeout(3000)));
+ if(smart.error)console.warn("[public-portfolio] smart links unavailable",safeFailure(smart));
  // Fail closed: never substitute private data for public RPC results.
  const contactLinks=smart.error?[]:smart.data;
  if(["sunny","student3d","noirluxe"].includes(portfolio.template)){
